@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نظام الإيجارات الزراعية</title>
+  
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap');
+    
+    body { font-family: 'Cairo', sans-serif; background-color: #f0f2f5; padding-bottom: 80px; }
+
+    /* تنسيق كروت البيانات */
+    .data-card { 
+      background: white; 
+      border-radius: 15px; 
+      margin-bottom: 20px; 
+      padding: 20px; 
+      box-shadow: 0 4px 6px rgba(0,0,0,0.05); 
+      border-right: 5px solid #11998e; 
+      transition: transform 0.2s, box-shadow 0.2s; 
+    }
+    .data-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+    .data-card.has-issues { border-right: 5px solid #cb2d3e; background-color: #fffafa; }
+
+    /* زر الإضافة العائم */
+    .fab-btn { 
+      position: fixed; bottom: 30px; left: 30px; 
+      width: 65px; height: 65px; 
+      background: linear-gradient(45deg, #11998e, #38ef7d); 
+      color: white; border-radius: 50%; 
+      text-align: center; line-height: 65px; font-size: 28px; 
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3); 
+      cursor: pointer; z-index: 1000; 
+      transition: transform 0.3s;
+    }
+    .fab-btn:hover { transform: scale(1.1); }
+
+    /* مؤشر حالة الاتصال */
+    #connectionStatus { 
+      position: fixed; bottom: 30px; right: 30px; 
+      padding: 10px 25px; border-radius: 50px; 
+      font-weight: bold; z-index: 2000; 
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      display: none; 
+      transition: all 0.3s ease;
+    }
+    .status-online { background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
+    .status-offline { background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+
+    /* قسم البحث العلوي */
+    .search-hero { 
+      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); 
+      padding: 50px 20px 80px; 
+      border-radius: 0 0 30px 30px; 
+      color: white; 
+      margin-bottom: -40px; 
+      text-align: center; 
+    }
+    .search-input-group { box-shadow: 0 10px 30px rgba(0,0,0,0.15); border-radius: 50px; overflow: hidden; }
+    .search-input-group input { border: none; padding: 15px 25px; font-size: 1.1rem; }
+    .search-input-group button { padding: 0 30px; font-weight: bold; }
+
+    /* تحسينات الجدول */
+    .table-responsive { max-height: 400px; overflow-y: auto; }
+    
+    /* شاشة التحميل */
+    #loadingSpinner { display: none; text-align: center; margin-top: 50px; }
+  </style>
+</head>
+<body>
+
+<div id="connectionStatus"></div>
+
+<div class="search-hero">
+  <h2 class="fw-bold mb-4"><i class="bi bi-tree-fill"></i> نظام الإيجارات الزراعية</h2>
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-8 col-lg-6">
+        <div class="input-group search-input-group bg-white">
+          <input type="text" id="searchInput" class="form-control" placeholder="بحث بالاسم، الناحية، أو الجريدة..." aria-label="Search">
+          <button class="btn btn-success" type="button" onclick="performSearch()">
+            <i class="bi bi-search"></i> بحث
+          </button>
+        </div>
+        <small class="text-white-50 mt-2 d-block">اضغط Enter للبحث. يعمل النظام أيضاً بدون إنترنت.</small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="container mt-5 pt-4">
+  <div id="loadingSpinner">
+    <div class="spinner-border text-success" style="width: 3rem; height: 3rem;" role="status"></div>
+    <div class="mt-2 text-muted fw-bold">جاري البحث...</div>
+  </div>
+
+  <div id="searchResultsHeader" class="d-flex justify-content-between align-items-center mb-3 px-2"></div>
+  
+  <div id="dataContainer" class="row">
+    <div class="col-12 text-center text-muted py-5 opacity-50">
+      <i class="bi bi-search" style="font-size: 4rem;"></i>
+      <h4 class="mt-3">أدخل كلمة البحث للبدء</h4>
+    </div>
+  </div>
+</div>
+
+<div class="fab-btn" onclick="prepareAdd()" title="إضافة جديد">
+  <i class="bi bi-plus-lg"></i>
+</div>
+
+<div class="modal fade" id="dataModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header bg-light">
+        <h5 class="modal-title fw-bold" id="modalTitle">إضافة إيجار جديد</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="rentForm">
+          <input type="hidden" id="rowIndex">
+          <div class="row g-3">
+            <div class="col-md-4"><label class="form-label">رقم الجريدة</label><input type="text" class="form-control" id="journal"></div>
+            <div class="col-md-8"><label class="form-label">اسم المستأجر <span class="text-danger">*</span></label><input type="text" class="form-control" id="tenantName" required></div>
+            <div class="col-md-6"><label class="form-label">الناحية</label><input type="text" class="form-control" id="district"></div>
+            
+            <div class="col-md-2 col-4"><label class="form-label text-success">فدان</label><input type="number" class="form-control" id="feddan" value="0"></div>
+            <div class="col-md-2 col-4"><label class="form-label text-success">قيراط</label><input type="number" class="form-control" id="qirat" value="0" max="23"></div>
+            <div class="col-md-2 col-4"><label class="form-label text-success">سهم</label><input type="number" class="form-control" id="sahm" value="0" max="23"></div>
+            
+            <div class="col-12"><hr class="my-1"></div>
+            <div class="col-md-6"><label class="form-label text-danger">التعديات (إن وجدت)</label><input type="text" class="form-control" id="encroachment" placeholder="وصف مختصر للتعدي"></div>
+            <div class="col-md-6"><label class="form-label">واضع اليد</label><input type="text" class="form-control" id="squatter"></div>
+            
+            <div class="col-12"><label class="form-label">الموقع على الخريطة</label>
+              <div class="input-group">
+                <input type="text" class="form-control" id="locationUrl" placeholder="رابط جوجل ماب">
+                <button class="btn btn-outline-primary" type="button" onclick="getGPS()"><i class="bi bi-geo-alt"></i> موقعي</button>
+              </div>
+            </div>
+            <div class="col-12"><label class="form-label">ملاحظات</label><textarea class="form-control" id="notes" rows="2"></textarea></div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button type="button" class="btn btn-success" onclick="submitData()">حفظ البيانات</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="detailsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header bg-info text-white">
+        <h5 class="modal-title fw-bold"><i class="bi bi-table"></i> تفاصيل القطع: <span id="detailsTenantName" class="badge bg-light text-dark"></span></h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex justify-content-end mb-3">
+          <button class="btn btn-success btn-sm" onclick="prepareAddDetail()"><i class="bi bi-plus-circle"></i> إضافة قطعة</button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-striped table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>الناحية</th><th>الحوض</th><th>فدان</th><th>قيراط</th><th>سهم</th><th>الموقع</th><th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="areaDetailsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="parcelModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-light">
+        <h5 class="modal-title fw-bold" id="parcelModalTitle">إضافة قطعة أرض</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="parcelForm">
+          <input type="hidden" id="detailSheetRowIndex">
+          <input type="hidden" id="currentDetailTenantName">
+          <div class="mb-3"><label class="form-label">الناحية</label><input type="text" class="form-control" id="detailDistrict"></div>
+          <div class="mb-3"><label class="form-label">الحوض/القطعة</label><input type="text" class="form-control" id="detailBasin"></div>
+          <div class="row g-2 mb-3">
+            <div class="col-4"><label>فدان</label><input type="number" class="form-control" id="detailFeddan" value="0"></div>
+            <div class="col-4"><label>قيراط</label><input type="number" class="form-control" id="detailQirat" value="0"></div>
+            <div class="col-4"><label>سهم</label><input type="number" class="form-control" id="detailSahm" value="0"></div>
+          </div>
+          <div class="mb-3"><label>رابط الموقع</label><input type="text" class="form-control" id="detailLocationUrl"></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" onclick="submitAreaDetail()">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="violationsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title"><i class="bi bi-exclamation-triangle-fill"></i> التعديات: <span id="violationsTenantName"></span></h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex justify-content-end mb-3">
+          <button class="btn btn-light text-danger btn-sm fw-bold" onclick="prepareAddViolation()"><i class="bi bi-plus-circle"></i> تسجيل تعدي</button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-bordered table-hover align-middle">
+            <thead class="table-secondary">
+              <tr>
+                <th>النوع</th><th>المساحة</th><th>الوصف</th><th>الإجراء</th><th>التاريخ</th><th>تحكم</th>
+              </tr>
+            </thead>
+            <tbody id="violationsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="violationModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-warning">
+        <h5 class="modal-title" id="violationModalTitle">تسجيل تعدي جديد</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="violationForm">
+          <input type="hidden" id="currentViolationTenantName">
+          <input type="hidden" id="violationSheetRowIndex">
+          <div class="mb-3">
+            <label class="form-label">نوع التعدي</label>
+            <select class="form-select" id="violationType">
+              <option value="بناء مخالف">بناء مخالف</option>
+              <option value="زراعة محظورة">زراعة محظورة</option>
+              <option value="تجريف">تجريف</option>
+              <option value="أخرى">أخرى</option>
+            </select>
+          </div>
+          <div class="mb-3"><label>المساحة (م²)</label><input type="number" class="form-control" id="violationArea"></div>
+          <div class="mb-3"><label>الوصف</label><textarea class="form-control" id="violationDesc" rows="2"></textarea></div>
+          <div class="mb-3"><label>الإجراء المتخذ</label><input type="text" class="form-control" id="violationAction"></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" onclick="submitViolation()">حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// متغيرات عامة
+let currentSearchResults = [];
+let currentTenant = '';
+
+// ==========================================
+// 1. إدارة الأوفلاين والمزامنة (Offline Manager)
+// ==========================================
+const OfflineManager = {
+  getQueue: () => JSON.parse(localStorage.getItem('offlineQueue') || '[]'),
+  
+  addToQueue: (operation) => {
+    const queue = OfflineManager.getQueue();
+    queue.push({ ...operation, id: Date.now(), status: 'pending' });
+    localStorage.setItem('offlineQueue', JSON.stringify(queue));
+    
+    Swal.fire({
+      icon: 'info',
+      title: 'وضع عدم الاتصال',
+      text: 'تم حفظ البيانات محلياً وسيتم إرسالها عند عودة الإنترنت.',
+      confirmButtonText: 'حسناً',
+      timer: 3000
+    });
+  },
+
+  clearQueue: () => localStorage.setItem('offlineQueue', '[]'),
+
+  sync: () => {
+    const queue = OfflineManager.getQueue();
+    if (queue.length === 0) return;
+
+    const toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 3000 });
+    toast.fire({ icon: 'info', title: `جاري مزامنة ${queue.length} عمليات معلقة...` });
+
+    google.script.run.withSuccessHandler((res) => {
+      OfflineManager.clearQueue();
+      toast.fire({ icon: 'success', title: 'تمت المزامنة بنجاح!' });
+    }).withFailureHandler(err => {
+      toast.fire({ icon: 'error', title: 'فشل المزامنة، سنحاول لاحقاً.' });
+    }).syncBatchOperations(queue);
+  }
+};
+
+// مراقبة حالة الشبكة
+window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('offline', updateConnectionStatus);
+window.onload = updateConnectionStatus;
+
+function updateConnectionStatus() {
+  const statusDiv = document.getElementById('connectionStatus');
+  const queueCount = OfflineManager.getQueue().length;
+  statusDiv.style.display = 'block';
+  
+  if (navigator.onLine) {
+    statusDiv.className = 'status-online';
+    statusDiv.innerHTML = `<i class="bi bi-wifi"></i> متصل ${queueCount > 0 ? `(${queueCount} مُعلقة)` : ''}`;
+    if (queueCount > 0) {
+        OfflineManager.sync(); // محاولة المزامنة عند الاتصال
+    } else {
+        setTimeout(() => { statusDiv.style.display = 'none'; }, 4000);
+    }
+  } else {
+    statusDiv.className = 'status-offline';
+    statusDiv.innerHTML = `<i class="bi bi-wifi-off"></i> أوفلاين ${queueCount > 0 ? `(${queueCount} مُعلقة)` : ''}`;
+  }
+}
+
+// ==========================================
+// 2. منطق البحث والعرض (Search First)
+// ==========================================
+document.getElementById('searchInput').addEventListener("keypress", (e) => { if (e.key === "Enter") performSearch(); });
+
+function performSearch() {
+  const query = document.getElementById('searchInput').value.toLowerCase().trim();
+  if (!query) {
+    Swal.fire('تنبيه', 'الرجاء إدخال كلمة للبحث', 'warning');
+    return;
+  }
+
+  document.getElementById('loadingSpinner').style.display = 'block';
+  document.getElementById('dataContainer').innerHTML = '';
+  document.getElementById('searchResultsHeader').innerHTML = '';
+
+  if (!navigator.onLine) {
+    // بحث محلي (Offline Search)
+    const cachedData = JSON.parse(localStorage.getItem('cachedData') || '[]');
+    const results = cachedData.filter(item => {
+        const str = item.data.join(' ').toLowerCase();
+        return str.includes(query);
+    });
+    renderResults(results, true);
+    document.getElementById('loadingSpinner').style.display = 'none';
+  } else {
+    // بحث عبر السيرفر (Online Search)
+    google.script.run.withSuccessHandler((results) => {
+      currentSearchResults = results;
+      
+      // تحديث الكاش المحلي بآخر نتائج بحث 
+      localStorage.setItem('cachedData', JSON.stringify(results)); 
+      
+      renderResults(results, false);
+      document.getElementById('loadingSpinner').style.display = 'none';
+    }).withFailureHandler(err => {
+      Swal.fire('خطأ', 'تعذر جلب البيانات', 'error');
+      document.getElementById('loadingSpinner').style.display = 'none';
+    }).searchData(query);
+  }
+}
+
+function renderResults(results, isLocal) {
+  const container = document.getElementById('dataContainer');
+  const header = document.getElementById('searchResultsHeader');
+  
+  if (results.length === 0) {
+    container.innerHTML = '<div class="col-12 text-center text-muted mt-4"><h5>لا توجد نتائج مطابقة</h5></div>';
+    return;
+  }
+
+  header.innerHTML = `<span class="text-muted fw-bold">عدد النتائج: ${results.length} ${isLocal ? '<span class="badge bg-warning text-dark">من الذاكرة المحلية</span>' : ''}</span>`;
+
+  let html = '';
+  results.forEach(item => {
+    const r = item.data;
+    const rowIndex = item.rowIndex; 
+    const tenantNameSafe = r[1] ? r[1].toString().replace(/'/g, "\\'") : "";
+    const hasIssue = r[6] && r[6].toString().trim() !== '';
+
+    html += `
+      <div class="col-md-6 col-lg-4">
+        <div class="data-card ${hasIssue ? 'has-issues' : ''}">
+          <div class="d-flex justify-content-between align-items-start mb-3">
+            <h5 class="fw-bold text-success mb-0 text-truncate" style="max-width: 70%;">${r[1]}</h5>
+            <span class="badge bg-secondary rounded-pill">${r[0] || 'بدون'}</span>
+          </div>
+          
+          <div class="mb-3 text-muted small"><i class="bi bi-geo-alt-fill"></i> ${r[2] || 'غير محدد'}</div>
+          
+          <div class="d-flex justify-content-between bg-light rounded p-2 mb-3 text-center">
+             <div><div class="fw-bold">${r[5]}</div><small class="text-muted">فدان</small></div>
+             <div class="border-start border-end px-3"><div class="fw-bold">${r[4]}</div><small class="text-muted">قيراط</small></div>
+             <div><div class="fw-bold">${r[3]}</div><small class="text-muted">سهم</small></div>
+          </div>
+
+          ${hasIssue ? `<div class="alert alert-danger py-1 px-2 mb-3 small"><i class="bi bi-exclamation-circle"></i> ${r[6]}</div>` : ''}
+
+          <div class="d-flex gap-2 justify-content-end mt-3 border-top pt-3">
+            ${r[8] ? `<a href="${r[8]}" target="_blank" class="btn btn-sm btn-outline-primary" title="الموقع"><i class="bi bi-map"></i></a>` : ''}
+            
+            <button class="btn btn-sm btn-info text-white" onclick="showAreaDetails('${tenantNameSafe}')" title="التفاصيل"><i class="bi bi-list-columns-reverse"></i></button>
+            <button class="btn btn-sm btn-danger" onclick="showViolations('${tenantNameSafe}')" title="التعديات"><i class="bi bi-exclamation-triangle"></i></button>
+            <button class="btn btn-sm btn-warning text-white" onclick="editRecord(${rowIndex})" title="تعديل"><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-sm btn-secondary" onclick="deleteRecord(${rowIndex})" title="حذف"><i class="bi bi-trash"></i></button>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+// ==========================================
+// 3. إدارة البيانات الأساسية (CRUD Main)
+// ==========================================
+
+function getGPS() {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(position => {
+      const link = `https://www.google.com/maps/search/?api=1&query=${position.coords.latitude},${position.coords.longitude}`;
+      document.getElementById('locationUrl').value = link;
+      Swal.fire('تم', 'تم تحديد الموقع بنجاح', 'success');
+    }, () => Swal.fire('خطأ', 'تعذر الوصول للموقع', 'error'));
+  } else {
+    Swal.fire('خطأ', 'المتصفح لا يدعم GPS', 'error');
+  }
+}
+
+function prepareAdd() {
+  document.getElementById('rentForm').reset();
+  document.getElementById('rowIndex').value = '';
+  document.getElementById('modalTitle').innerText = 'إضافة إيجار جديد';
+  new bootstrap.Modal(document.getElementById('dataModal')).show();
+}
+
+function editRecord(rowIndex) {
+  const item = currentSearchResults.find(i => i.rowIndex === rowIndex);
+  if (!item) return;
+
+  const r = item.data;
+  document.getElementById('rowIndex').value = rowIndex;
+  document.getElementById('journal').value = r[0];
+  document.getElementById('tenantName').value = r[1];
+  document.getElementById('district').value = r[2];
+  document.getElementById('sahm').value = r[3];
+  document.getElementById('qirat').value = r[4];
+  document.getElementById('feddan').value = r[5];
+  document.getElementById('encroachment').value = r[6];
+  document.getElementById('squatter').value = r[7];
+  document.getElementById('locationUrl').value = r[8];
+  document.getElementById('notes').value = r[9];
+  
+  document.getElementById('modalTitle').innerText = 'تعديل: ' + r[1];
+  new bootstrap.Modal(document.getElementById('dataModal')).show();
+}
+
+function submitData() {
+  const tenantName = document.getElementById('tenantName').value;
+  if(!tenantName) { Swal.fire('تنبيه', 'اسم المستأجر مطلوب', 'warning'); return; }
+
+  const record = [
+    document.getElementById('journal').value,
+    tenantName,
+    document.getElementById('district').value,
+    document.getElementById('sahm').value,
+    document.getElementById('qirat').value,
+    document.getElementById('feddan').value,
+    document.getElementById('encroachment').value,
+    document.getElementById('squatter').value,
+    document.getElementById('locationUrl').value,
+    document.getElementById('notes').value
+  ];
+
+  const rowIndex = document.getElementById('rowIndex').value;
+  bootstrap.Modal.getInstance(document.getElementById('dataModal')).hide();
+
+  if (!navigator.onLine) {
+    if (rowIndex === '') {
+      OfflineManager.addToQueue({ type: 'addMain', data: record });
+    } else {
+      OfflineManager.addToQueue({ type: 'updateMain', rowIndex: rowIndex, data: record });
+    }
+    return;
+  }
+
+  Swal.fire({ title: 'جاري الحفظ...', didOpen: () => Swal.showLoading() });
+
+  if (rowIndex === '') {
+    google.script.run.withSuccessHandler(res => {
+      Swal.fire('تم!', res, 'success');
+      performSearch(); 
+    }).addData(record);
+  } else {
+    google.script.run.withSuccessHandler(res => {
+      Swal.fire('تم!', res, 'success');
+      performSearch();
+    }).updateData(rowIndex, record);
+  }
+}
+
+function deleteRecord(rowIndex) {
+  if (!navigator.onLine) { Swal.fire('تنبيه', 'الحذف يتطلب اتصالاً بالإنترنت', 'warning'); return; }
+  
+  Swal.fire({
+    title: 'هل أنت متأكد؟', text: "لا يمكن التراجع عن الحذف", icon: 'warning',
+    showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'نعم، احذف', cancelButtonText: 'إلغاء'
+  }).then((result) => {
+    if (result.isConfirmed) {
+      Swal.fire({ title: 'جارٍ الحذف...', didOpen: () => Swal.showLoading() });
+      google.script.run.withSuccessHandler(res => {
+        Swal.fire('تم الحذف', res, 'success');
+        performSearch();
+      }).deleteData(rowIndex);
+    }
+  });
+}
+
+// ==========================================
+// 4. إدارة التفاصيل (Area Details)
+// ==========================================
+function showAreaDetails(tenantName) {
+  currentTenant = tenantName;
+  document.getElementById('detailsTenantName').innerText = tenantName;
+  new bootstrap.Modal(document.getElementById('detailsModal')).show();
+  const tableBody = document.getElementById('areaDetailsTableBody');
+  
+  if (!navigator.onLine) {
+    tableBody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">عرض التفاصيل يتطلب اتصال إنترنت.</td></tr>';
+    return;
+  }
+
+  tableBody.innerHTML = '<tr><td colspan="7" class="text-center py-3"><div class="spinner-border text-primary spinner-border-sm"></div> جاري التحميل...</td></tr>';
+  google.script.run.withSuccessHandler(renderAreaDetailsTable).getAreaDetails(tenantName);
+}
+
+function renderAreaDetailsTable(data) {
+  const tableBody = document.getElementById('areaDetailsTableBody');
+  tableBody.innerHTML = '';
+  if (data.length === 0) {
+    tableBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">لا توجد قطع مسجلة.</td></tr>';
+    return;
+  }
+  data.forEach(item => {
+    const [sheetRowIndex, name, district, basin, sahm, qirat, feddan, locationUrl] = item;
+    
+    // لضمان تمرير القيم كنصوص صحيحة لدالة التعديل
+    const editArgs = `'${sheetRowIndex}', '${district.toString().replace(/'/g, "\\'")}', '${basin.toString().replace(/'/g, "\\'")}', '${sahm}', '${qirat}', '${feddan}', '${locationUrl.toString().replace(/'/g, "\\'")}'`;
+
+    tableBody.insertAdjacentHTML('beforeend', `
+      <tr>
+        <td>${district}</td><td>${basin}</td><td>${feddan}</td><td>${qirat}</td><td>${sahm}</td>
+        <td>${locationUrl ? `<a href="${locationUrl}" target="_blank"><i class="bi bi-globe"></i></a>` : '-'}</td>
+        <td>
+          <button class="btn btn-sm btn-warning text-white" onclick="editAreaDetailRecord(${editArgs})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-danger" onclick="deleteAreaDetailRecord('${sheetRowIndex}')"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>
+    `);
+  });
+}
+
+function prepareAddDetail() {
+  document.getElementById('parcelForm').reset();
+  document.getElementById('detailSheetRowIndex').value = '';
+  document.getElementById('currentDetailTenantName').value = currentTenant;
+  document.getElementById('parcelModalTitle').innerText = 'إضافة قطعة جديدة';
+  
+  bootstrap.Modal.getInstance(document.getElementById('detailsModal')).hide();
+  new bootstrap.Modal(document.getElementById('parcelModal')).show();
+}
+
+function editAreaDetailRecord(idx, dist, basin, sahm, qirat, fed, url) {
+  document.getElementById('detailSheetRowIndex').value = idx;
+  document.getElementById('currentDetailTenantName').value = currentTenant;
+  document.getElementById('detailDistrict').value = dist;
+  document.getElementById('detailBasin').value = basin;
+  document.getElementById('detailSahm').value = sahm;
+  document.getElementById('detailQirat').value = qirat;
+  document.getElementById('detailFeddan').value = fed;
+  document.getElementById('detailLocationUrl').value = url;
+  document.getElementById('parcelModalTitle').innerText = 'تعديل قطعة';
+  
+  bootstrap.Modal.getInstance(document.getElementById('detailsModal')).hide();
+  new bootstrap.Modal(document.getElementById('parcelModal')).show();
+}
+
+function submitAreaDetail() {
+  const record = [
+    document.getElementById('currentDetailTenantName').value,
+    document.getElementById('detailDistrict').value,
+    document.getElementById('detailBasin').value,
+    document.getElementById('detailSahm').value,
+    document.getElementById('detailQirat').value,
+    document.getElementById('detailFeddan').value,
+    document.getElementById('detailLocationUrl').value
+  ];
+  const sheetRowIndex = document.getElementById('detailSheetRowIndex').value;
+  bootstrap.Modal.getInstance(document.getElementById('parcelModal')).hide();
+
+  if (!navigator.onLine && sheetRowIndex === '') {
+    OfflineManager.addToQueue({ type: 'addDetail', data: record });
+    return;
+  }
+
+  Swal.fire({ title: 'جاري الحفظ...', didOpen: () => Swal.showLoading() });
+  
+  const callback = (res) => {
+    Swal.fire('تم!', res, 'success');
+    showAreaDetails(currentTenant);
+  };
+
+  if (sheetRowIndex === '') {
+    google.script.run.withSuccessHandler(callback).addAreaDetail(record);
+  } else {
+    google.script.run.withSuccessHandler(callback).updateAreaDetail(sheetRowIndex, record);
+  }
+}
+
+function deleteAreaDetailRecord(index) {
+  if (!navigator.onLine) { Swal.fire('تنبيه', 'الحذف يتطلب اتصالاً بالإنترنت', 'warning'); return; }
+  if(!confirm('هل أنت متأكد من الحذف؟')) return;
+  Swal.fire({ title: 'جارٍ الحذف...', didOpen: () => Swal.showLoading() });
+  google.script.run.withSuccessHandler(() => showAreaDetails(currentTenant)).deleteAreaDetail(index);
+}
+
+// ==========================================
+// 5. إدارة التعديات (Violations)
+// ==========================================
+function showViolations(tenantName) {
+  currentTenant = tenantName;
+  document.getElementById('violationsTenantName').innerText = tenantName;
+  new bootstrap.Modal(document.getElementById('violationsModal')).show();
+  const tableBody = document.getElementById('violationsTableBody');
+
+  if (!navigator.onLine) {
+    tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">عرض التعديات يتطلب اتصال إنترنت.</td></tr>';
+    return;
+  }
+
+  tableBody.innerHTML = '<tr><td colspan="6" class="text-center py-3"><div class="spinner-border text-danger spinner-border-sm"></div> جاري التحميل...</td></tr>';
+  google.script.run.withSuccessHandler(renderViolationsTable).getViolations(tenantName);
+}
+
+function renderViolationsTable(data) {
+  const tableBody = document.getElementById('violationsTableBody');
+  tableBody.innerHTML = '';
+  if (data.length === 0) {
+    tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">لا توجد تعديات.</td></tr>';
+    return;
+  }
+  data.forEach(item => {
+    const [sheetRowIndex, name, type, area, desc, action, date] = item;
+    
+    const editArgs = `'${sheetRowIndex}', '${type.toString().replace(/'/g, "\\'")}', '${area}', '${desc.toString().replace(/'/g, "\\'")}', '${action.toString().replace(/'/g, "\\'")}'`;
+    
+    tableBody.insertAdjacentHTML('beforeend', `
+      <tr>
+        <td>${type}</td><td>${area}</td><td>${desc}</td><td>${action}</td>
+        <td><small>${date ? new Date(date).toLocaleDateString('ar-EG') : '-'}</small></td>
+        <td>
+          <button class="btn btn-sm btn-warning text-white" onclick="editViolationRecord(${editArgs})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-danger" onclick="deleteViolationRecord('${sheetRowIndex}')"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>
+    `);
+  });
+}
+
+function prepareAddViolation() {
+  document.getElementById('violationForm').reset();
+  document.getElementById('violationSheetRowIndex').value = '';
+  document.getElementById('currentViolationTenantName').value = currentTenant;
+  document.getElementById('violationModalTitle').innerText = 'تسجيل تعدي جديد';
+  
+  bootstrap.Modal.getInstance(document.getElementById('violationsModal')).hide();
+  new bootstrap.Modal(document.getElementById('violationModal')).show();
+}
+
+function editViolationRecord(idx, type, area, desc, action) {
+  document.getElementById('violationSheetRowIndex').value = idx;
+  document.getElementById('currentViolationTenantName').value = currentTenant;
+  document.getElementById('violationType').value = type;
+  document.getElementById('violationArea').value = area;
+  document.getElementById('violationDesc').value = desc;
+  document.getElementById('violationAction').value = action;
+  document.getElementById('violationModalTitle').innerText = 'تعديل التعدي';
+  
+  bootstrap.Modal.getInstance(document.getElementById('violationsModal')).hide();
+  new bootstrap.Modal(document.getElementById('violationModal')).show();
+}
+
+function submitViolation() {
+  const record = [
+    document.getElementById('currentViolationTenantName').value,
+    document.getElementById('violationType').value,
+    document.getElementById('violationArea').value,
+    document.getElementById('violationDesc').value,
+    document.getElementById('violationAction').value
+  ];
+  const sheetRowIndex = document.getElementById('violationSheetRowIndex').value;
+  bootstrap.Modal.getInstance(document.getElementById('violationModal')).hide();
+
+  if (!navigator.onLine && sheetRowIndex === '') {
+    OfflineManager.addToQueue({ type: 'addViolation', data: record });
+    return;
+  }
+
+  Swal.fire({ title: 'جاري الحفظ...', didOpen: () => Swal.showLoading() });
+  
+  const callback = (res) => {
+    Swal.fire('تم!', res, 'success');
+    showViolations(currentTenant);
+  };
+
+  if (sheetRowIndex === '') {
+    google.script.run.withSuccessHandler(callback).addViolation(record);
+  } else {
+    google.script.run.withSuccessHandler(callback).updateViolation(sheetRowIndex, record);
+  }
+}
+
+function deleteViolationRecord(index) {
+  if (!navigator.onLine) { Swal.fire('تنبيه', 'الحذف يتطلب اتصالاً بالإنترنت', 'warning'); return; }
+  if(!confirm('هل أنت متأكد من حذف هذا التعدي؟')) return;
+  Swal.fire({ title: 'جارٍ الحذف...', didOpen: () => Swal.showLoading() });
+  google.script.run.withSuccessHandler(() => showViolations(currentTenant)).deleteViolation(index);
+}
+
+</script>
+</body>
+</html>
